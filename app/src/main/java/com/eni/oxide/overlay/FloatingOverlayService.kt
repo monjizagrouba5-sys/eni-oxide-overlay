@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -13,6 +14,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 
 class FloatingOverlayService : Service() {
@@ -37,9 +39,11 @@ class FloatingOverlayService : Service() {
                 if (bubbleView == null) createBubble()
                 updateBubbleStyle()
                 panelStatus?.text = "المود: ON"
+                launchOxideBinary()
             }
             ACTION_STOP_ALL -> {
                 isModOn = false
+                stopOxideBinary()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -48,6 +52,25 @@ class FloatingOverlayService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun launchOxideBinary() {
+        Thread {
+            val ok = RootHelper.deployAndRun(this)
+            Handler(mainLooper).post {
+                Toast.makeText(
+                    this,
+                    if (ok) "تم تشغيل oxide_menu بصلاحيات الروت" else "فشل التشغيل — تحقق من الروت أو الملف",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun stopOxideBinary() {
+        Thread {
+            RootHelper.stopOverlay()
+        }.start()
     }
 
     private fun layoutType(): Int =
@@ -168,6 +191,7 @@ class FloatingOverlayService : Service() {
                 isModOn = true
                 panelStatus?.text = "المود: ON"
                 updateBubbleStyle()
+                launchOxideBinary()
             }
         }
 
@@ -175,6 +199,7 @@ class FloatingOverlayService : Service() {
             text = "OFF (إغلاق)"
             setOnClickListener {
                 isModOn = false
+                stopOxideBinary()
                 stopSelf()
             }
         }
@@ -196,6 +221,7 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        stopOxideBinary()
         removePanel()
         bubbleView?.let {
             if (it.windowToken != null) windowManager?.removeView(it)
